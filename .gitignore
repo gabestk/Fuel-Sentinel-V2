@@ -47,3 +47,8 @@ app.*.map.json
 android/key.properties
 *.jks
 *.keystore
+
+# Backend: dados recebidos nos testes
+backend/dados/
+__pycache__/
+.pytest_cache/

@@ -185,37 +185,11 @@ junto do CSV da mesma coleta. Ele abre no próprio app, no mesmo visualizador do
 - mede a latência se o servidor responder `{"type": "ack", "sequence": n}`
 - mostra na tela da coleta o estado da conexão, enviados, fila, descartados, reconexões, latência e a última falha
 
-<details>
-<summary><b>Servidor de teste em Python (FastAPI)</b></summary>
-
-Enquanto o backend do projeto não existe, este servidor mínimo recebe os pacotes, responde o `ack`
-e mostra o que chegou. Rode no PC na mesma rede do celular e use o IP do PC no app.
-
-```python
-# pip install fastapi uvicorn
-# uvicorn servidor_teste:app --host 0.0.0.0 --port 8000
-import json
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
-
-app = FastAPI()
-
-@app.websocket("/ws/vehicle/{session_id}")
-async def veiculo(ws: WebSocket, session_id: str):
-    await ws.accept()
-    print("conectou:", session_id)
-    try:
-        while True:
-            p = json.loads(await ws.receive_text())
-            await ws.send_text(json.dumps({"type": "ack", "sequence": p["sequence"]}))
-            if p["sequence"] % 50 == 0:
-                obd, gps = p.get("obd") or {}, p.get("gps") or {}
-                print(p["sequence"], "v_obd =", obd.get("speed"), "m/s",
-                      "lat =", gps.get("latitude"), "lon =", gps.get("longitude"))
-    except WebSocketDisconnect:
-        print("desconectou:", session_id)
-```
-
-</details>
+**Backend de teste**: a pasta [`backend/`](backend/README.md) tem um servidor FastAPI que recebe os
+pacotes, responde o `ack`, confere o formato e as faixas de cada campo, acusa pacotes perdidos e
+imprime no terminal o que chegou (com a velocidade do OBD em km/h, para comparar com o emulador
+Freematics). Rode no PC na mesma rede Wi-Fi do celular com `python rodar.py` e use o endereço que
+ele mostra no app.
 
 ### Coletas salvas
 
@@ -304,7 +278,7 @@ dart run build_runner build --delete-conflicting-outputs
 
 A cada push, o GitHub Actions ([`testes.yml`](.github/workflows/testes.yml)) roda:
 
-1. `flutter analyze` e `flutter test`
+1. `flutter analyze` e `flutter test`, e os testes do backend (`pytest`)
 2. APK de teste (`fuel-sentinel-debug-apk`) e APK de uso (`fuel-sentinel-apk`) como artefatos
 3. na branch `test`, publica o APK de uso na release [`teste`](https://github.com/gabestk/Fuel-Sentinel-V2/releases/tag/teste), o link de download fixo
 
@@ -338,6 +312,7 @@ test/
 ├── obd_pids_test.dart
 ├── nivel_estavel_test.dart
 └── telemetria_test.dart
+backend/                      servidor FastAPI de teste da telemetria (ver backend/README.md)
 ```
 
 ---

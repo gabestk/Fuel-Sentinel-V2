@@ -27,6 +27,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../functions/agendador_pids.dart';
 import '../functions/csv_logger.dart';
 import '../functions/elm327.dart';
 import '../functions/obd_calculados.dart';
@@ -511,7 +512,8 @@ class _PidScannerState extends State<PidScanner> {
       _status = 'Lendo ${defsLidos.length} PIDs, gravando a $_taxaHz Hz';
     });
 
-    _laco = _lacoDeLeitura(defsLidos);
+    _laco = _lacoDeLeitura(
+        defsLidos, telemetriaAtiva ? pidsTelemetria.map((p) => p.pid).toSet() : const {});
     _gravacao = Timer.periodic(Duration(milliseconds: 1000 ~/ _taxaHz),
         (_) => _gravarLinha(defsCsv, calcs, comGps, comSensores));
     if (_telemetria != null) {
@@ -533,34 +535,90 @@ class _PidScannerState extends State<PidScanner> {
 
   /// Lê os PIDs sem parar. Os rápidos são lidos em toda volta, os lentos um por
   /// volta. A primeira volta lê todos, para não começar com colunas vazias.
-  Future<void> _lacoDeLeitura(List<PidDef> defs) async {
-    final rapidos = defs.where((d) => !d.lento).toList();
-    final lentos = defs.where((d) => d.lento).toList();
+  ///
+  /// Para ler mais rápido (ver functions/agendador_pids.dart):
+  ///  * PIDs de tamanho conhecido vão juntos num pedido (até 6). Se o veículo
+  ///    não aceitar, o app percebe nas primeiras tentativas e volta a ler um a um
+  ///  * os [prioritarios] (os da telemetria, quando ela está ligada) são lidos a
+  ///    cada dois pedidos dos outros, e não só uma vez por volta
+  Future<void> _lacoDeLeitura(List<PidDef> defs, Set<int> prioritarios) async {
+    final prio = defs.where((d) => prioritarios.contains(d.pid)).toList();
+    final outros = defs.where((d) => !prioritarios.contains(d.pid)).toList();
+    final rapidos = outros.where((d) => !d.lento).toList();
+    final lentos = outros.where((d) => d.lento).toList();
     var iLento = 0;
     var primeira = true;
+    var juntar = true;
+    var juntouAlgumaVez = false;
+    var falhasJuntando = 0;
+
+    void registrar(PidDef def, LeituraPid leitura) {
+      final t = _cronometro.elapsedMicroseconds / 1e6;
+      _leituras++;
+      if (!leitura.vazio) {
+        _ultimos[def.pid] = leitura;
+        final v = leitura.valor;
+        if (v != null) _telemetria?.registrarObd(def.pid, v, DateTime.now().millisecondsSinceEpoch);
+      }
+      _calc?.registrar(def.pid, leitura.valor, t);
+    }
+
+    Future<void> lerUm(PidDef def) async {
+      LeituraPid leitura;
+      try {
+        leitura = await _elm.ler(def, primeiraResposta: _primeiraResposta);
+      } catch (_) {
+        leitura = LeituraPid.vazia;
+      }
+      registrar(def, leitura);
+    }
+
+    Future<void> lerPedido(List<PidDef> pedido) async {
+      if (pedido.length == 1 || !juntar) {
+        for (final d in pedido) {
+          if (_parar) return;
+          await lerUm(d);
+        }
+        return;
+      }
+      Map<int, LeituraPid> lidos;
+      try {
+        lidos = await _elm.lerVarios(pedido);
+      } catch (_) {
+        lidos = {};
+      }
+      if (lidos.isNotEmpty) {
+        juntouAlgumaVez = true;
+      } else if (!juntouAlgumaVez && ++falhasJuntando >= 3) {
+        juntar = false;
+        _registrar('Pedido com vários PIDs não aceito: lendo um PID por vez');
+      }
+      for (final d in pedido) {
+        if (_parar) return;
+        final l = lidos[d.pid];
+        if (l != null) {
+          registrar(d, l);
+        } else {
+          await lerUm(d); // não veio no pedido conjunto
+        }
+      }
+    }
+
     while (!_parar && _elm.conectado) {
-      final volta = <PidDef>[
-        if (primeira) ...defs else ...rapidos,
-        if (!primeira && lentos.isNotEmpty) lentos[iLento++ % lentos.length],
-      ];
+      final volta = primeira
+          ? agruparPedidos(defs, juntar: juntar)
+          : montarVolta(
+              agruparPedidos(prio, juntar: juntar),
+              agruparPedidos([
+                ...rapidos,
+                if (lentos.isNotEmpty) lentos[iLento++ % lentos.length],
+              ], juntar: juntar),
+            );
       if (volta.isEmpty) break;
       primeira = false;
-      for (final def in volta) {
+      for (final pedido in volta) {
         if (_parar) break;
-        LeituraPid leitura;
-        try {
-          leitura = await _elm.ler(def, primeiraResposta: _primeiraResposta);
-        } catch (_) {
-          leitura = LeituraPid.vazia;
-        }
-        final t = _cronometro.elapsedMicroseconds / 1e6;
-        _leituras++;
-        if (!leitura.vazio) {
-          _ultimos[def.pid] = leitura;
-          final v = leitura.valor;
-          if (v != null) _telemetria?.registrarObd(def.pid, v, DateTime.now().millisecondsSinceEpoch);
-        }
-        _calc?.registrar(def.pid, leitura.valor, t);
+        await lerPedido(pedido);
       }
     }
     if (!_elm.conectado && !_parar) {
@@ -664,6 +722,10 @@ class _PidScannerState extends State<PidScanner> {
             content: Text('Coleta salva: ${logger.linhas} linhas'
                 '${pacotes > 0 ? ' e $pacotes pacotes de telemetria' : ''}'),
             action: SnackBarAction(label: 'Abrir', onPressed: () => abrirCsv(context, arquivo)),
+            // some sozinho mesmo com o botão Abrir (sem isso o Flutter o deixa
+            // na tela até ser tocado)
+            persist: false,
+            duration: const Duration(seconds: 5),
           ));
       }
     }

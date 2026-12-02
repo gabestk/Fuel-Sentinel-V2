@@ -111,7 +111,16 @@ Coleta livre de PIDs, no estilo do OBDLink:
 
 A gravação é de 1 linha por segundo (ou 2, 5 ou 10), sempre com o último valor de cada PID. PIDs
 lentos (temperaturas, nível) são lidos com menos frequência, para os rápidos (rotação, velocidade,
-MAF) atualizarem mais.
+MAF) atualizarem mais. Para ler mais rápido:
+
+- **Vários PIDs por pedido**: os PIDs de tamanho conhecido (rotação, velocidade, borboleta, carga,
+  temperaturas, MAF, pedal e outros) vão até 6 num mesmo pedido (ex.: `010C0D1104`), como o modo 01
+  permite em CAN. Uma ida e volta ao adaptador traz vários valores. Se o veículo não aceitar, o app
+  percebe nas primeiras tentativas, registra em *Ver comunicação* e volta a ler um por vez.
+- **Prioridade da telemetria**: com a telemetria ligada, os 6 PIDs dela são lidos a cada dois
+  pedidos dos outros, e não uma vez só por volta. Os outros PIDs ficam um pouco mais lentos.
+
+Quanto menos PIDs marcados, mais vezes por segundo cada um é lido.
 
 <details>
 <summary><b>Fórmulas dos PIDs calculados</b></summary>
@@ -290,6 +299,7 @@ lib/
 ├── functions/
 │   ├── elm327.dart           comunicação com o adaptador: um comando por vez, espera o ">"
 │   ├── obd_pids.dart         tabela de PIDs, interpretação das respostas e decodificação do VIN
+│   ├── agendador_pids.dart   ordem de leitura: vários PIDs por pedido e prioridade da telemetria
 │   ├── obd_calculados.dart   PIDs calculados
 │   ├── nivel_estavel.dart    detecção de nível estável (mediana, dispersão e tendência)
 │   ├── telemetria.dart       pacotes do gêmeo digital, arquivo JSON e cliente WebSocket
@@ -311,7 +321,8 @@ lib/
 test/
 ├── obd_pids_test.dart
 ├── nivel_estavel_test.dart
-└── telemetria_test.dart
+├── telemetria_test.dart
+└── agendador_pids_test.dart
 backend/                      servidor FastAPI de teste da telemetria (ver backend/README.md)
 ```
 

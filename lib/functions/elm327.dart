@@ -135,6 +135,19 @@ class Elm327 {
     return interpretar(r, def);
   }
 
+  /// Lê vários PIDs num só pedido (até [maxPidsPorPedido], todos em
+  /// [tamanhosModo01]). Devolve só os que vieram na resposta: os que faltarem
+  /// podem ser lidos um a um com [ler].
+  Future<Map<int, LeituraPid>> lerVarios(List<PidDef> defs) async {
+    final r = await enviar(comandoVarios(defs.map((d) => d.pid)),
+        timeout: const Duration(seconds: 2));
+    final bytes = respostasVarios(r, defs.map((d) => d.pid));
+    return {
+      for (final d in defs)
+        if (bytes[d.pid] != null) d.pid: interpretarBytes(bytes[d.pid]!, d),
+    };
+  }
+
   Future<void> desconectar() async {
     _falharPendente('Desconectado');
     await _assinatura?.cancel();

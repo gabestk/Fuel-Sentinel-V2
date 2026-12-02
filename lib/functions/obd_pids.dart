@@ -329,9 +329,118 @@ LeituraPid interpretar(String bruta, PidDef def) {
   if (respostaSemDados(bruta)) return LeituraPid.vazia;
   final respostas = respostasModo01(bruta, def.pid);
   if (respostas.isEmpty) return LeituraPid.vazia;
-  final b = respostas.first;
+  return interpretarBytes(respostas.first, def);
+}
+
+/// Interpreta os bytes de dados de um PID (sem o "41 XX").
+LeituraPid interpretarBytes(List<int> b, PidDef def) {
   final hex = b.map(hex2).join(' ');
   return LeituraPid([for (final s in def.saidas) s.formula(b)], hex);
+}
+
+// ---------------------------------------------------------------------------
+// Vários PIDs num mesmo pedido
+// ---------------------------------------------------------------------------
+
+/// Quantidade de bytes de dados de alguns PIDs do modo 01 (SAE J1979). Só os
+/// PIDs desta tabela podem ir juntos num pedido, porque a resposta vem com os
+/// dados emendados e é o tamanho de cada um que permite separá-los.
+const tamanhosModo01 = <int, int>{
+  0x04: 1, // carga calculada
+  0x05: 1, // temperatura do líquido de arrefecimento
+  0x0B: 1, // pressão absoluta no coletor
+  0x0C: 2, // rotação
+  0x0D: 1, // velocidade
+  0x0E: 1, // avanço de ignição
+  0x0F: 1, // temperatura do ar admitido
+  0x10: 2, // fluxo de ar (MAF)
+  0x11: 1, // posição da borboleta
+  0x1F: 2, // tempo desde a partida
+  0x2F: 1, // nível de combustível
+  0x33: 1, // pressão barométrica
+  0x42: 2, // tensão do módulo de controle
+  0x43: 2, // carga absoluta
+  0x44: 2, // razão de equivalência comandada
+  0x45: 1, // posição relativa da borboleta
+  0x46: 1, // temperatura ambiente
+  0x47: 1, // posição absoluta da borboleta B
+  0x49: 1, // posição do pedal D
+  0x4A: 1, // posição do pedal E
+  0x4C: 1, // borboleta comandada
+  0x5C: 1, // temperatura do óleo
+  0x5E: 2, // consumo de combustível do motor
+};
+
+/// Máximo de PIDs num pedido do modo 01 em CAN (ISO 15765-4).
+const maxPidsPorPedido = 6;
+
+bool podeJuntar(int pid) => tamanhosModo01.containsKey(pid);
+
+/// Comando de um pedido com vários PIDs, ex.: "010C0D11".
+String comandoVarios(Iterable<int> pids) => '01${pids.map(hex2).join()}';
+
+/// Separa a resposta a um pedido de vários PIDs nos bytes de cada PID.
+///
+/// A resposta é "41" seguido de cada PID e seus dados, por exemplo
+/// "41 0C 1A F8 0D 32 11 40". Quando passa de 7 bytes, o ELM327 mostra os
+/// quadros numerados (ISO 15765-2), com o total de bytes na primeira linha:
+///   014
+///   0: 41 0C 1A F8 0D 32
+///   1: 11 40 04 33 05 7B 49
+///   2: 3D 00 00 00 00 00 00
+/// Usa a mensagem da primeira ECU que respondeu. PIDs que não vieram ficam de
+/// fora do mapa (quem chamou pode lê-los um a um).
+Map<int, List<int>> respostasVarios(String bruta, Iterable<int> pids) {
+  if (respostaSemDados(bruta)) return {};
+  var r = bruta.toUpperCase().replaceAll('>', '');
+  for (final n in _ruido) {
+    r = r.replaceAll(n, '\n');
+  }
+  final linhas = r
+      .split(RegExp(r'[\r\n]+'))
+      .map((l) => l.replaceAll(RegExp(r'\s'), ''))
+      .where((l) => l.isNotEmpty)
+      .toList();
+
+  final quadro = RegExp(r'^([0-9A-F]):([0-9A-F]+)$');
+  String dados = '';
+  if (linhas.any(quadro.hasMatch)) {
+    final partes = <String>[];
+    var esperado = 0;
+    for (final l in linhas) {
+      final m = quadro.firstMatch(l);
+      if (m == null) {
+        if (partes.isNotEmpty) break; // terminou a primeira mensagem
+        continue; // linha do total de bytes
+      }
+      if (int.parse(m[1]!, radix: 16) != esperado % 16) break; // outra ECU
+      partes.add(m[2]!);
+      esperado++;
+    }
+    dados = partes.join();
+  } else {
+    final hex = RegExp(r'^[0-9A-F]+$');
+    for (final l in linhas) {
+      if (hex.hasMatch(l) && l.startsWith('41')) {
+        dados = l;
+        break;
+      }
+    }
+  }
+  if (!dados.startsWith('41')) return {};
+
+  final b = _bytes(dados.substring(2));
+  final pedidos = pids.toSet();
+  final saida = <int, List<int>>{};
+  var i = 0;
+  while (i < b.length) {
+    final pid = b[i];
+    final n = tamanhosModo01[pid];
+    if (n == null || !pedidos.contains(pid) || i + 1 + n > b.length) break;
+    saida[pid] = b.sublist(i + 1, i + 1 + n);
+    i += 1 + n;
+  }
+  return saida;
 }
 
 // ---------------------------------------------------------------------------

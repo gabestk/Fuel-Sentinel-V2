@@ -57,5 +57,11 @@ ThemeData temaDoApp(Brightness brilho) {
     cardTheme: CardThemeData(
       color: brilho == Brightness.light ? Colors.white : esquema.surfaceContainer,
     ),
+    // avisos flutuantes, com o X para fechar e que somem ao deslizar para o lado
+    snackBarTheme: const SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      showCloseIcon: true,
+      dismissDirection: DismissDirection.horizontal,
+    ),
   );
 }

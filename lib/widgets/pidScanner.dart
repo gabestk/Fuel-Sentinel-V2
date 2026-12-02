@@ -86,6 +86,12 @@ class _PidScannerState extends State<PidScanner> {
   Calculadora? _calc;
   Future<void>? _laco;
   bool _parar = false;
+
+  /// Início da coleta em andamento (preferências, GPS, arquivos). Enquanto for
+  /// true, novos toques em "Iniciar coleta" são ignorados: sem isso, um segundo
+  /// toque abria uma segunda coleta em paralelo (dois laços de leitura e duas
+  /// gravações no mesmo CSV).
+  bool _iniciando = false;
   final Stopwatch _cronometro = Stopwatch();
   Timer? _gravacao;
   int _linhas = 0;
@@ -409,6 +415,17 @@ class _PidScannerState extends State<PidScanner> {
       tabelaCalculados.where((c) => c.pidsNecessarios(_suportados) != null).toList();
 
   Future<void> _iniciarColeta() async {
+    if (_iniciando || _emColeta) return;
+    setState(() => _iniciando = true);
+    try {
+      await _iniciarColetaAgora();
+    } finally {
+      _iniciando = false;
+      if (mounted) setState(() {});
+    }
+  }
+
+  Future<void> _iniciarColetaAgora() async {
     // pega o que foi mudado na página de Configuração
     await _carregarPreferencias();
     final pidsCsv = _selecionados.where(_suportados.contains).toList()..sort();
@@ -1385,14 +1402,18 @@ class _PidScannerState extends State<PidScanner> {
           ? FloatingActionButton.extended(
               heroTag: 'scanner_coleta',
               backgroundColor: _emColeta ? const Color(0xFFB02626) : _verdeClaro,
-              onPressed: _etapa == _Etapa.parando ? null : (coletando ? _pararColeta : _iniciarColeta),
+              onPressed: _etapa == _Etapa.parando || _iniciando
+                  ? null
+                  : (coletando ? _pararColeta : _iniciarColeta),
               icon: Icon(coletando ? Icons.stop : Icons.fiber_manual_record, color: Colors.white),
               label: Text(
                 coletando
                     ? 'Parar coleta'
                     : _etapa == _Etapa.parando
                         ? 'Finalizando...'
-                        : 'Iniciar coleta',
+                        : _iniciando
+                            ? 'Iniciando...'
+                            : 'Iniciar coleta',
                 style: const TextStyle(color: Colors.white),
               ),
             )

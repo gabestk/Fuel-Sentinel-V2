@@ -116,6 +116,15 @@ void main() {
       expect(ehPidDeSuporte(0x0C), isFalse);
     });
 
+    test('nenhum nome de coluna tem vírgula (quebraria o CSV em leitores simples)', () {
+      final colunas = [
+        for (var p = 1; p <= 0xFF; p++)
+          if (!ehPidDeSuporte(p)) ...definicaoDoPid(p).colunas,
+        for (final c in tabelaCalculados) c.coluna,
+      ];
+      expect(colunas.where((c) => c.contains(',')), isEmpty);
+    });
+
     test('nomes de coluna são únicos', () {
       final colunas = [
         for (final d in tabelaPids.values) ...d.colunas,

@@ -128,7 +128,7 @@ final Map<int, PidDef> tabelaPids = {
     _p(0x21, 'Distância percorrida com a MIL acesa', 'Distance traveled while MIL is activated', 'km', _ab, lento: true),
     _p(0x22, 'Pressão do rail de combustível (relativa ao vácuo)', 'Fuel rail pressure (relative to manifold vacuum)', 'bar',
         (b) => _escala(b, 0.079 / 100)),
-    _p(0x23, 'Pressão do rail de combustível (injeção direta)', 'Fuel rail pressure (diesel, or gasoline direct inject)', 'bar',
+    _p(0x23, 'Pressão do rail de combustível (injeção direta)', 'Fuel rail pressure (diesel or gasoline direct inject)', 'bar',
         (b) => _escala(b, 10 / 100)),
     for (var i = 0; i < 8; i++)
       PidDef(0x24 + i, 'Sonda O2 S${i + 1} banda larga (lambda e tensão)', [

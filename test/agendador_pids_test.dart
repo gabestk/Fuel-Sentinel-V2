@@ -3,6 +3,7 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:obdapp/functions/agendador_pids.dart';
+import 'package:obdapp/functions/obd_calculados.dart';
 import 'package:obdapp/functions/obd_pids.dart';
 
 void main() {
@@ -99,6 +100,19 @@ void main() {
       final o = [0x01, 0x03, 0x06, 0x07, 0x08].map((x) => [definicaoDoPid(x)]).toList();
       final v = montarVolta(p, o).map((x) => x.first.pid).toList();
       expect(v, [0x0D, 0x01, 0x03, 0x0D, 0x06, 0x07, 0x0D, 0x08]);
+    });
+
+    test('prioridade cobre os PIDs do cálculo de combustível e consumo', () {
+      const ids = {'inst_fe', 'total_fe', 'fuel_rate', 'trip_fuel', 'trip_fe', 'maf_calc', 'power'};
+      final todos = List.generate(0x60, (i) => i + 1);
+      for (final c in tabelaCalculados.where((c) => ids.contains(c.id))) {
+        for (final alt in c.requer) {
+          expect(pidsPrioritarios.containsAll(alt), isTrue, reason: '${c.id} precisa de $alt');
+        }
+        expect(c.pidsNecessarios(todos), isNotNull);
+      }
+      // todos podem ir juntos num pedido
+      expect(pidsPrioritarios.every(podeJuntar), isTrue);
     });
 
     test('sem prioritários ou sem outros', () {

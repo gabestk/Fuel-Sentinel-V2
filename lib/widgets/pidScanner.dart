@@ -509,11 +509,11 @@ class _PidScannerState extends State<PidScanner> {
 
     setState(() {
       _etapa = _Etapa.coletando;
-      _status = 'Lendo ${defsLidos.length} PIDs, gravando a $_taxaHz Hz';
+      final nPrio = pidsPrioritarios.intersection(lidos).length;
+      _status = 'Lendo ${defsLidos.length} PIDs ($nPrio com prioridade), gravando a $_taxaHz Hz';
     });
 
-    _laco = _lacoDeLeitura(
-        defsLidos, telemetriaAtiva ? pidsTelemetria.map((p) => p.pid).toSet() : const {});
+    _laco = _lacoDeLeitura(defsLidos, pidsPrioritarios.intersection(lidos));
     _gravacao = Timer.periodic(Duration(milliseconds: 1000 ~/ _taxaHz),
         (_) => _gravarLinha(defsCsv, calcs, comGps, comSensores));
     if (_telemetria != null) {
@@ -539,8 +539,9 @@ class _PidScannerState extends State<PidScanner> {
   /// Para ler mais rápido (ver functions/agendador_pids.dart):
   ///  * PIDs de tamanho conhecido vão juntos num pedido (até 6). Se o veículo
   ///    não aceitar, o app percebe nas primeiras tentativas e volta a ler um a um
-  ///  * os [prioritarios] (os da telemetria, quando ela está ligada) são lidos a
-  ///    cada dois pedidos dos outros, e não só uma vez por volta
+  ///  * os [prioritarios] (velocidade, rotação, MAF e os outros da eficiência
+  ///    energética) são lidos a cada dois pedidos dos outros, e não só uma vez
+  ///    por volta
   Future<void> _lacoDeLeitura(List<PidDef> defs, Set<int> prioritarios) async {
     final prio = defs.where((d) => prioritarios.contains(d.pid)).toList();
     final outros = defs.where((d) => !prioritarios.contains(d.pid)).toList();

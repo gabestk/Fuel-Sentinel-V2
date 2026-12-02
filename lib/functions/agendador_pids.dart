@@ -3,13 +3,28 @@
 // Duas ideias para ler mais rápido:
 //  * juntar PIDs num mesmo pedido (até 6 em CAN, ver tamanhosModo01): uma ida
 //    e volta ao adaptador traz vários valores
-//  * prioridade: com a telemetria ligada, os PIDs dela (velocidade, rotação,
-//    borboleta, carga, temperatura e pedal) são lidos várias vezes por volta,
-//    intercalados com os outros, em vez de uma vez só por volta
+//  * prioridade: os PIDs da eficiência energética ([pidsPrioritarios]) são
+//    lidos várias vezes por volta, intercalados com os outros, em vez de uma
+//    vez só por volta
 //
 // Lógica pura, sem Bluetooth, para ser testada.
 
+import 'obd_calculados.dart';
 import 'obd_pids.dart';
+
+/// PIDs lidos com prioridade em toda coleta: os que entram no cálculo do
+/// combustível e do consumo (vazão de combustível, consumo instantâneo e médio,
+/// MAF calculado, potência), mais os da dinâmica do veículo.
+///  * velocidade (0D) e rotação (0C)
+///  * MAF (10), ou, sem ele, MAP (0B) e temperatura do ar admitido (0F), de onde
+///    o app calcula o MAF
+///  * borboleta (11), carga (04) e pedal (49): o que o motorista pede
+///  * consumo de combustível do motor (5E), nos veículos que informam
+/// Só entram os que o veículo suporta e que estão sendo lidos.
+const pidsPrioritarios = <int>{
+  pidVel, pidRpm, pidMaf, pidMap, pidIat, //
+  0x11, 0x04, 0x49, 0x5E,
+};
 
 /// Agrupa os PIDs em pedidos. Os que estão em [tamanhosModo01] vão juntos, até
 /// [maxPidsPorPedido] por pedido. Os outros vão um por pedido. Com [juntar]

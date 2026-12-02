@@ -117,8 +117,13 @@ MAF) atualizarem mais. Para ler mais rápido:
   temperaturas, MAF, pedal e outros) vão até 6 num mesmo pedido (ex.: `010C0D1104`), como o modo 01
   permite em CAN. Uma ida e volta ao adaptador traz vários valores. Se o veículo não aceitar, o app
   percebe nas primeiras tentativas, registra em *Ver comunicação* e volta a ler um por vez.
-- **Prioridade da telemetria**: com a telemetria ligada, os 6 PIDs dela são lidos a cada dois
-  pedidos dos outros, e não uma vez só por volta. Os outros PIDs ficam um pouco mais lentos.
+- **Prioridade da eficiência energética**: velocidade (`0D`), rotação (`0C`), MAF (`10`), MAP (`0B`),
+  temperatura do ar admitido (`0F`), borboleta (`11`), carga (`04`), pedal (`49`) e consumo de
+  combustível do motor (`5E`) são lidos a cada dois pedidos dos outros, e não uma vez só por volta.
+  São os que entram na vazão de combustível, no consumo (l/100 km), no MAF calculado e na potência,
+  que por isso também atualizam mais. Valem os que o veículo suporta e que estão sendo lidos
+  (marcados, usados por um calculado marcado ou pela telemetria). Os outros PIDs ficam mais lentos.
+  A tela da coleta mostra quantos estão com prioridade.
 
 Quanto menos PIDs marcados, mais vezes por segundo cada um é lido.
 
@@ -299,7 +304,7 @@ lib/
 ├── functions/
 │   ├── elm327.dart           comunicação com o adaptador: um comando por vez, espera o ">"
 │   ├── obd_pids.dart         tabela de PIDs, interpretação das respostas e decodificação do VIN
-│   ├── agendador_pids.dart   ordem de leitura: vários PIDs por pedido e prioridade da telemetria
+│   ├── agendador_pids.dart   ordem de leitura: vários PIDs por pedido e PIDs prioritários
 │   ├── obd_calculados.dart   PIDs calculados
 │   ├── nivel_estavel.dart    detecção de nível estável (mediana, dispersão e tendência)
 │   ├── telemetria.dart       pacotes do gêmeo digital, arquivo JSON e cliente WebSocket

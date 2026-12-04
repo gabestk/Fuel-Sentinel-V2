@@ -150,4 +150,32 @@ void main() {
       expect(lerJsonTelemetria('[\n\n]').nLinhas, 0);
     });
   });
+
+  group('ack do backend', () {
+    test('backend de teste: só sequence', () {
+      final a = AckTelemetria.ler('{"type": "ack", "sequence": 12}')!;
+      expect(a.sequence, 12);
+      expect(a.simuladorConectado, isNull);
+      expect(a.modoControle, isNull);
+    });
+
+    test('backend do gêmeo digital: BeamNG conectado e modo do controle', () {
+      final a = AckTelemetria.ler(
+          '{"type": "ack", "sequence": 7, "simulator_connected": true, "control_mode": "track"}')!;
+      expect(a.simuladorConectado, isTrue);
+      expect(a.modoControle, 'track');
+      expect(textoModoControle(a.modoControle), 'seguindo o carro');
+      final b = AckTelemetria.ler(
+          '{"type": "ack", "sequence": 8, "simulator_connected": false, "control_mode": null}')!;
+      expect(b.simuladorConectado, isFalse);
+      expect(textoModoControle(b.modoControle), 'aguardando o controle');
+    });
+
+    test('mensagens que não são ack são ignoradas', () {
+      expect(AckTelemetria.ler('{"type": "status", "sequence": 1}'), isNull);
+      expect(AckTelemetria.ler('{"type": "ack", "sequence": "1"}'), isNull);
+      expect(AckTelemetria.ler('não é json'), isNull);
+      expect(AckTelemetria.ler(42), isNull);
+    });
+  });
 }

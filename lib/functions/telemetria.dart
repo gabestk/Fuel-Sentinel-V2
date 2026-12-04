@@ -27,6 +27,13 @@
 //
 // Os pacotes são gravados num arquivo .json (uma lista JSON) e, se ativado,
 // enviados por WebSocket para ws://servidor:8000/ws/vehicle/{session_id}.
+//
+// O backend do gêmeo digital (beamng-virtual-twin, com BVT_VEHICLE_SEND_ACK)
+// responde cada pacote com {"type": "ack", "sequence": n,
+// "simulator_connected": true/false, "control_mode": "track"/"hold"/"safe"}.
+// Os dois últimos campos dizem se o BeamNG está ligado à sessão e o que o
+// controle está fazendo com o carro virtual. O backend de teste
+// (Fuel-Sentinel-V2/backend) manda só "type" e "sequence".
 
 import 'dart:async';
 import 'dart:collection';
@@ -206,6 +213,47 @@ class JsonTelemetriaLogger {
 
 enum EstadoWs { desligado, conectando, conectado, aguardando }
 
+/// Resposta do backend a um pacote (o "ack").
+class AckTelemetria {
+  final int sequence;
+
+  /// O BeamNG está ligado a esta sessão? null se o backend não informa.
+  final bool? simuladorConectado;
+
+  /// Modo do controle do carro virtual: "track" (seguindo o carro real),
+  /// "hold" (parado junto com o real) ou "safe" (dados atrasados: freia).
+  final String? modoControle;
+
+  const AckTelemetria(this.sequence, {this.simuladorConectado, this.modoControle});
+
+  /// Lê uma mensagem do backend. Devolve null se não for um ack.
+  static AckTelemetria? ler(dynamic msg) {
+    if (msg is! String) return null;
+    try {
+      final m = json.decode(msg);
+      if (m is! Map || m['type'] != 'ack' || m['sequence'] is! int) return null;
+      final sim = m['simulator_connected'];
+      final modo = m['control_mode'];
+      return AckTelemetria(
+        m['sequence'] as int,
+        simuladorConectado: sim is bool ? sim : null,
+        modoControle: modo is String ? modo : null,
+      );
+    } catch (_) {
+      return null; // mensagens que não são JSON são ignoradas
+    }
+  }
+}
+
+/// Texto curto do modo do controle para a tela.
+String textoModoControle(String? modo) => switch (modo) {
+      'track' => 'seguindo o carro',
+      'hold' => 'parado',
+      'safe' => 'modo seguro (dados atrasados)',
+      final String outro => outro,
+      null => 'aguardando o controle',
+    };
+
 /// Cliente WebSocket da telemetria (seção 4.2):
 ///  * reconexão automática, com espera crescente (1, 2, 4... até 10 s)
 ///  * buffer local: os pacotes ficam numa fila enquanto não há conexão e são
@@ -234,6 +282,10 @@ class ClienteTelemetriaWs {
   int descartados = 0;
   int reconexoes = 0;
   int? latenciaMs;
+
+  /// Do último ack do backend do gêmeo digital (null se ele não informa).
+  bool? simuladorConectado;
+  String? modoControle;
   final List<String> falhas = [];
 
   ClienteTelemetriaWs(this.uri, {this.maxFila = 6000, this.aoMudar});
@@ -292,17 +344,16 @@ class ClienteTelemetriaWs {
   }
 
   void _aoReceber(dynamic msg) {
-    try {
-      final m = json.decode(msg as String);
-      if (m is Map && m['type'] == 'ack' && m['sequence'] is int) {
-        final enviado = _enviadoEm.remove(m['sequence']);
-        if (enviado != null) {
-          // a tela é atualizada junto com o CSV, sem redesenhar a cada ack
-          latenciaMs = DateTime.now().millisecondsSinceEpoch - enviado;
-        }
-      }
-    } catch (_) {
-      // mensagens que não são JSON são ignoradas
+    final ack = AckTelemetria.ler(msg);
+    if (ack == null) return;
+    final enviado = _enviadoEm.remove(ack.sequence);
+    if (enviado != null) {
+      // a tela é atualizada junto com o CSV, sem redesenhar a cada ack
+      latenciaMs = DateTime.now().millisecondsSinceEpoch - enviado;
+    }
+    if (ack.simuladorConectado != null) {
+      simuladorConectado = ack.simuladorConectado;
+      modoControle = ack.modoControle;
     }
   }
 
@@ -310,6 +361,8 @@ class ClienteTelemetriaWs {
     _escuta?.cancel();
     _escuta = null;
     _canal = null;
+    simuladorConectado = null; // volta a valer no próximo ack
+    modoControle = null;
     if (!_ligado) return;
     estado = EstadoWs.aguardando;
     _mudou();

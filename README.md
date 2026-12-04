@@ -198,6 +198,15 @@ junto do CSV da mesma coleta. Ele abre no próprio app, no mesmo visualizador do
 - numera os pacotes (`sequence`), para o backend identificar perdas
 - mede a latência se o servidor responder `{"type": "ack", "sequence": n}`
 - mostra na tela da coleta o estado da conexão, enviados, fila, descartados, reconexões, latência e a última falha
+- mostra se o **BeamNG** está ligado à coleta quando o ack traz `simulator_connected` e `control_mode`
+  (backend do gêmeo digital): *BeamNG conectado · seguindo o carro* (`track`), *parado* (`hold`) ou
+  *modo seguro* (`safe`, os dados chegam atrasados e o carro virtual freia)
+
+**Gêmeo digital no BeamNG**: o backend do repositório `beamng-virtual-twin` recebe os mesmos pacotes,
+estima o estado do carro e comanda um HB20 no mapa do Inmetro no BeamNG.tech (cliente BeamNGpy em
+`beamng-client/`). No `.env` desse backend use `BVT_OBD_SPEED_UNIT=m/s` (o app envia a velocidade
+do OBD em m/s) e `BVT_VEHICLE_SEND_ACK=true`. O passo a passo está no `beamng-client/README.md`
+daquele repositório.
 
 **Backend de teste**: a pasta [`backend/`](backend/README.md) tem um servidor FastAPI que recebe os
 pacotes, responde o `ack`, confere o formato e as faixas de cada campo, acusa pacotes perdidos e
@@ -259,7 +268,7 @@ e os acumulados da viagem começam no início de cada coleta.
 
 | Versão | Onde está | Principais mudanças |
 |---|---|---|
-| **1.2.0** | branch `test` | Telemetria do gêmeo digital no Scanner: pacotes JSON de GPS, IMU e OBD a até 100 Hz, gravados em arquivo e enviados por WebSocket com reconexão, fila e sequência |
+| **1.2.0** | branch `test` | Telemetria do gêmeo digital no Scanner: pacotes JSON de GPS, IMU e OBD a até 100 Hz, gravados em arquivo e enviados por WebSocket com reconexão, fila e sequência · a tela da coleta mostra se o BeamNG está conectado e o modo do controle (ack do backend do gêmeo digital) |
 | **1.1.0** | branch `main` | Scanner com CSV no formato OBDLink, PIDs calculados, mapa e voltas · Abastecimento em 3 etapas com nível estabilizado e PIDs fixos · comunicação ELM327 por pergunta e resposta · coletas salvas com visualizador e compartilhamento · modo escuro · nova Configuração · leitura do VIN corrigida · ícone do app · envio para a AWS desativado |
 | **1.0.0** | repositório original [`gabestk/fuel_sentinel`](https://github.com/gabestk/fuel_sentinel) | versão original, com escolha livre de PIDs no abastecimento e envio para a nuvem |
 

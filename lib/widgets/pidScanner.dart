@@ -1225,6 +1225,31 @@ class _PidScannerState extends State<PidScanner> {
     );
   }
 
+  /// Gêmeo digital: se o BeamNG está ligado à sessão e o que o controle faz
+  /// (informado pelo backend no ack de cada pacote).
+  Widget _linhaBeamNG(ClienteTelemetriaWs ws) {
+    final ligado = ws.simuladorConectado == true;
+    final cor = !ligado
+        ? Colors.grey
+        : ws.modoControle == 'safe'
+            ? Colors.orange
+            : _verde;
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Row(children: [
+        Icon(Icons.directions_car, size: 16, color: cor),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+              ligado
+                  ? 'BeamNG conectado · ${textoModoControle(ws.modoControle)}'
+                  : 'BeamNG não conectado a esta sessão',
+              style: TextStyle(color: cor, fontWeight: FontWeight.w600)),
+        ),
+      ]),
+    );
+  }
+
   /// Situação da telemetria durante a coleta: pacotes, JSON e WebSocket.
   Widget _cartaoTelemetria(TextStyle cinza) {
     final m = _telemetria;
@@ -1275,6 +1300,7 @@ class _PidScannerState extends State<PidScanner> {
                   '${ws.descartados > 0 ? '  ·  ${ws.descartados} descartados' : ''}'
                   '${ws.reconexoes > 0 ? '  ·  ${ws.reconexoes} reconexões' : ''}'
                   '${ws.latenciaMs != null ? '  ·  latência ${ws.latenciaMs} ms' : ''}', style: cinza),
+              if (ws.simuladorConectado != null) _linhaBeamNG(ws),
               if (ws.falhas.isNotEmpty)
                 Text(ws.falhas.last, style: const TextStyle(fontSize: 11, color: Colors.orange),
                     maxLines: 2, overflow: TextOverflow.ellipsis),
